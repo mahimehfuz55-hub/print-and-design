@@ -1,0 +1,353 @@
+  {
+    "colors": {
+      "primary": {
+        "50": "#f0f9ff",
+        "100": "#e0f2fe",
+        "200": "#bae6fd",
+        "300": "#7dd3fc",
+        "400": "#38bdf8",
+        "500": "#0ea5e9",
+        "600": "#0284c7",
+        "700": "#0369a1",
+        "800": "#075985",
+        "900": "#0c4a6e",
+        "950": "#082f49"
+      },
+      "accent": {
+        "DEFAULT": "#F59E0B",
+        "hover": "#D97706",
+        "active": "#B45309"
+      },
+      "gold": {
+        "DEFAULT": "#D4AF37",
+        "light": "#F3E5AB",
+        "dark": "#AA8C2C"
+      },
+      "neutral": {
+        "DEFAULT": "#0F172A",
+        "light": "#F8FAFC",
+        "muted": "#94A3B8",
+        "subtle": "#E2E8F0"
+      }
+    },
+    "typography": {
+      "heading": {
+        "fontFamily": "'DM Serif Display', serif",
+        "weights": [400],
+        "lineHeight": "1.1",
+        "letterSpacing": "-0.02em"
+      },
+      "body": {
+        "fontFamily": "'Inter', sans-serif",
+        "weights": [300, 400, 500, 600],
+        "lineHeight": "1.6",
+        "letterSpacing": "0"
+      }
+    },
+    "spacing": {
+      "section": "120px",
+      "container": "max-w-7xl",
+      "gap": "24px",
+      "padding": "24px"
+    },
+    "radius": {
+      "sm": "8px",
+      "md": "16px",
+      "lg": "24px",
+      "xl": "32px"
+    },
+    "shadows": {
+      "soft": "0 20px 40px -15px rgba(0,0,0,0.1)",
+      "deep": "0 35px 60px -15px rgba(0,0,0,0.25)",
+      "glow": "0 0 60px -15px rgba(245,158,11,0.3)"
+    }
+  }
+
+  Phase 2: Complete Implementation
+
+  Project Structure
+
+  printn-design/
+  ├── public/
+  │   └── fonts/
+  ├── src/
+  │   ├── app/
+  │   │   ├── (marketing)/
+  │   │   │   ├── page.tsx
+  │   │   │   ├── services/
+  │   │   │   │   ├── signage/page.tsx
+  │   │   │   │   ├── stickers/page.tsx
+  │   │   │   │   └── branding/page.tsx
+  │   │   │   └── quote/
+  │   │   │       ├── page.tsx
+  │   │   │       └── success/page.tsx
+  │   │   ├── api/
+  │   │   │   ├── quote/
+  │   │   │   │   └── route.ts
+  │   │   │   └── contact/
+  │   │   │       └── route.ts
+  │   │   ├── globals.css
+  │   │   └── layout.tsx
+  │   ├── components/
+  │   │   ├── layout/
+  │   │   │   ├── Header.tsx
+  │   │   │   ├── Footer.tsx
+  │   │   │   └── WhatsAppButton.tsx
+  │   │   ├── hero/
+  │   │   │   ├── TiltCard.tsx
+  │   │   │   └── Hero.tsx
+  │   │   ├── bento/
+  │   │   │   ├── BentoGrid.tsx
+  │   │   │   └── BentoCard.tsx
+  │   │   ├── ui/
+  │   │   │   ├── Button.tsx
+  │   │   │   ├── GlassCard.tsx
+  │   │   │   └── MotionBox.tsx
+  │   │   ├── services/
+  │   │   │   ├── ServiceShowcase.tsx
+  │   │   │   └── ReviewsSlider.tsx
+  │   │   └── quote/
+  │   │       ├── MultiStepForm.tsx
+  │   │       └── steps/
+  │   ├── lib/
+  │   │   ├── validation/
+  │   │   │   └── schemas.ts
+  │   │   ├── security/
+  │   │   │   ├── rateLimiter.ts
+  │   │   │   └── sanitization.ts
+  │   │   └── utils.ts
+  │   ├── middleware.ts
+  │   └── config.ts
+  ├── package.json
+  ├── next.config.js
+  ├── tailwind.config.ts
+  └── tsconfig.json
+
+  Core Implementation Files
+
+  1. Security Middleware & Rate Limiting
+
+  // src/middleware.ts
+  import { NextResponse } from 'next/server';
+  import type { NextRequest } from 'next/server';
+
+  // In-memory rate limiter (replace with Redis/Supabase in production)
+  const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
+  const RATE_LIMIT_WINDOW = 15 * 60 * 1000; // 15 minutes
+  const RATE_LIMIT_MAX = 60; // requests per window
+
+  function getRateLimitKey(request: NextRequest): string {
+    // Use IP or fallback to user agent
+    return request.ip ?? request.headers.get('x-forwarded-for') ?? 'unknown';
+  }
+
+  function isRateLimited(key: string): boolean {
+    const now = Date.now();
+    const record = rateLimitMap.get(key);
+
+    if (!record || now > record.resetTime) {
+      rateLimitMap.set(key, { count: 1, resetTime: now + RATE_LIMIT_WINDOW });
+      return false;
+    }
+
+    if (record.count >= RATE_LIMIT_MAX) {
+      return true;
+    }
+
+    record.count += 1;
+    return false;
+  }
+
+  // Security headers
+  const securityHeaders = {
+    'X-DNS-Prefetch-Control': 'preconnect',
+    'X-Frame-Options': 'DENY',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'X-XSS-Protection': '1; mode=block',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://*.google-analytics.com;",
+  };
+
+  export function middleware(request: NextRequest) {
+    const response = NextResponse.next();
+
+    // Apply rate limiting to API routes
+    if (request.nextUrl.pathname.startsWith('/api/')) {
+      const rateLimitKey = getRateLimitKey(request);
+
+      if (isRateLimited(rateLimitKey)) {
+        return new NextResponse('Too Many Requests', { status: 429 });
+      }
+
+      // Validate content type for POST requests
+      if (request.method === 'POST') {
+        const contentType = request.headers.get('content-type');
+        if (!contentType?.includes('application/json')) {
+          return new NextResponse('Invalid Content-Type', { status: 415 });
+        }
+      }
+    }
+
+    // Add security headers
+    Object.entries(securityHeaders).forEach(([key, value]) => {
+      response.headers.set(key, value);
+    });
+
+    return response;
+  }
+
+  export const config = {
+    matcher: [
+      '/api/:path*',
+      '/((?!_next/static|_next/image|favicon.ico).*)',
+    ],
+  };
+
+  2. Validation Schemas (Zod)
+
+  // src/lib/validation/schemas.ts
+  import { z } from 'zod';
+
+  export const contactFormSchema = z.object({
+    name: z.string()
+      .min(2, 'Name must be at least 2 characters')
+      .max(100, 'Name must be less than 100 characters')
+      .regex(/^[a-zA-Z\s'-]+$/, 'Name can only contain letters, spaces, hyphens, and apostrophes')
+      .transform(val => val.trim()),
+
+    email: z.string()
+      .email('Please enter a valid email address')
+      .max(255, 'Email must be less than 255 characters'),
+
+    phone: z.string()
+      .regex(/^\+?[1-9]\d{1,14}$/, 'Please enter a valid phone number')
+      .optional(),
+
+    company: z.string()
+      .max(100, 'Company name must be less than 100 characters')
+      .transform(val => val.trim())
+      .optional(),
+
+    message: z.string()
+      .min(10, 'Message must be at least 10 characters')
+      .max(5000, 'Message must be less than 5000 characters')
+      .transform(val => val.trim()),
+  }).refine(data => data.email || data.phone, {
+    message: 'Please provide at least one contact method (email or phone)',
+    path: ['email'],
+  });
+
+  export const quoteRequestSchema = z.object({
+    step1: z.object({
+      serviceType: z.enum(['signage', 'stickers', 'branding', 'packaging', 'vehicle-wraps', 'large-format'], {
+        required_error: 'Please select a service type',
+      }),
+      projectType: z.enum(['personal', 'business', 'corporate', 'event'], {
+        required_error: 'Please select a project type',
+      }),
+    }),
+
+    step2: z.object({
+      dimensions: z.object({
+        width: z.number().positive('Width must be positive').max(100, 'Maximum width is 100m'),
+        height: z.number().positive('Height must be positive').max(100, 'Maximum height is 100m'),
+        unit: z.enum(['cm', 'm', 'ft']),
+      }),
+      quantity: z.number().int().positive('Quantity must be a positive integer').max(10000, 'Maximum quantity is 10000'),
+      material: z.string().min(1, 'Please select a material'),
+    }),
+
+    step3: z.object({
+      deadline: z.string().date('Please select a valid date').optional(),
+      budget: z.number().positive('Budget must be positive').max(1000000, 'Please contact us directly for larger projects').optional(),
+      notes: z.string().max(2000, 'Notes must be less than 2000 characters').transform(val => val.trim()).optional(),
+    }),
+
+    step4: z.object({
+      contact: z.object({
+        name: z.string().min(2, 'Name must be at least 2 characters').max(100, 'Name must be less than 100 characters'),
+        email: z.string().email('Please enter a valid email address'),
+        phone: z.string().regex(/^\+?[1-9]\d{1,14}$/, 'Please enter a valid phone number'),
+        company: z.string().max(100, 'Company name must be less than 100 characters').optional(),
+      }),
+      agreeTerms: z.boolean().refine(val => val === true, {
+        message: 'You must agree to the terms',
+      }),
+    }),
+  }).superRefine((data, ctx) => {
+    if (data.step3.budget && data.step3.budget > 50000 && !data.step3.deadline) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Projects with budget over 50,000 AED require a deadline',
+        path: ['step3', 'deadline'],
+      });
+    }
+  });
+
+  3. Rate Limiter Library
+
+  // src/lib/security/rateLimiter.ts
+  import { Redis } from '@upstash/redis';
+
+  interface RateLimitConfig {
+    windowMs: number;
+    maxRequests: number;
+    keyPrefix: string;
+  }
+
+  class RateLimiter {
+    private redis: Redis | null;
+    private config: RateLimitConfig;
+
+    constructor(config: RateLimitConfig, redisUrl?: string) {
+      this.config = config;
+      this.redis = redisUrl ? new Redis({ url: redisUrl }) : null;
+    }
+
+    async isRateLimited(key: string): Promise<{ limited: boolean; resetTime: number }> {
+      const now = Date.now();
+      const windowStart = now - this.config.windowMs;
+
+      if (this.redis) {
+        try {
+          const redisKey = `${this.config.keyPrefix}:${key}`;
+          const pipeline = this.redis.pipeline();
+
+          // Remove old entries
+          pipeline.zremrangebyscore(redisKey, 0, windowStart);
+          // Count current entries
+          pipeline.zcard(redisKey);
+          // Add current request
+          pipeline.zadd(redisKey, { score: now, value: `${now}-${Math.random()}` });
+          // Set expiry
+          pipeline.expire(redisKey, Math.ceil(this.config.windowMs / 1000));
+
+          const results = await pipeline.exec();
+          const count = results[1] as number;
+
+          return {
+            limited: count >= this.config.maxRequests,
+            resetTime: windowStart + this.config.windowMs,
+          };
+        } catch (error) {
+          console.error('Rate limiter error:', error);
+          // Fail open - don't block users if rate limiter fails
+          return { limited: false, resetTime: now + this.config.windowMs };
+        }
+      } else {
+        // Fallback to memory-based (dev mode)
+        return this.memoryRateLimit(key, now, windowStart);
+      }
+    }
+
+    private memoryRateLimit(
+      key: string,
+      now: number,
+      windowStart: number
+    ): { limited: boolean; resetTime: number } {
+      const store = (globalThis as any).__rateLimitStore || new Map();
+      (globalThis as any).__rateLimitStore = store;
+
+      const record =
